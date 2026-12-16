@@ -2581,6 +2581,29 @@ function varyRoutes(pl, left) {
   }
   return r;
 }
+// 2026-12-16 COMBOS (test-only, ?combo=1): Harrison: "simpler 2-3 option passing combos". Every pass is a small concept:
+// two or three receivers run it, everyone else blocks, and the routes stay short enough to fit the view.
+if (/[?&]combo=1/.test(location.search)) {
+  const B1 = [[0, 1, 'b']], B3 = [[0, 3, 'b']];
+  const COMBOS = [   // drawn from Harrison's 12 concept diagrams (Dec 16): GUN = X wide left, S slot left, Y tight end right, Z wide right, R back
+    { n: 'MESH', f: 'GUN', k: 'quick', goal: true, fixed: true, r: { S: [[0, 1], [3, 3.5], [19, 3.8]], Y: [[0, 3], [-3, 6], [-18, 6]], R: [[6, 0.5], [14, 3.2]], X: B3, Z: B3 } },
+    { n: 'LEVELS', f: 'GUN', k: 'inter', fixed: true, r: { S: [[0, 7.2], [18.6, 7.4]], Y: [[0, 4.5], [-14.5, 4.7]], Z: [[0, 10.3], [-26, 11]], X: B3, R: B1 } },
+    { n: 'FLOOD', f: 'GUN', k: 'inter', fixed: true, r: { S: [[0, 6], [31, 9.3]], Y: [[0, 10.9], [8, 17.4]], Z: [[-6, 3.4], [1, 3.6]], X: B3, R: B1 } },
+    { n: 'SMASH', f: 'GUN', k: 'short', goal: true, fixed: true, r: { Y: [[0, 11], [8, 18]], Z: [[0, 9.5], [-3, 9.6], [-5, 7, 's']], X: B3, S: B3, R: B1 } },
+    { n: 'Y-CROSS', f: 'GUN', k: 'deep', fixed: true, r: { X: [[0, 30]], Y: [[0, 3], [-6, 8], [-23, 14.6]], S: B3, Z: B3, R: B1 } },
+    { n: 'FOUR VERTS', f: 'GUN', k: 'deep', fixed: true, r: { X: [[0, 30]], S: [[0, 30]], Y: [[0, 6], [-1.5, 12], [-2, 30]], Z: [[0, 30]], R: B1 } },
+    { n: 'STICK', f: 'GUN', k: 'quick', goal: true, fixed: true, r: { Y: [[0, 8], [10.7, 6.5, 's']], Z: [[0, 30]], R: [[6, 0.2], [16.5, 2.3]], X: B3, S: B3 } },
+    { n: 'DRIVE', f: 'TRIPS', k: 'short', fixed: true, r: { Y: [[0, 2], [-20, 4.6]], S: [[0, 8.5], [-13, 8.7]], Z: [[0, 11], [-16, 17.6]], X: B3, R: B1 } },
+    { n: 'DAGGER', f: 'GUN', k: 'deep', fixed: true, r: { Y: [[0, 30]], Z: [[0, 10.7], [-18, 10.9]], X: B3, S: B3, R: B1 } },
+    { n: 'SLANT FLAT', f: 'GUN', k: 'quick', goal: true, fixed: true, r: { Z: [[0, 3], [-14, 8.5]], Y: [[0, 1.5], [8, 2.2]], R: [[6, -0.2], [12.5, 2.2]], X: B3, S: B3 } },
+    { n: 'DOUBLE CHINA', f: 'TRIPS', k: 'short', fixed: true, r: { Y: [[0, 10], [10, 18]], S: [[0, 5.7], [-14, 6]], Z: [[0, 6.7], [-15.6, 7.6]], X: B3, R: B1 } },
+    { n: 'SHALLOW CROSS', f: 'GUN', k: 'quick', fixed: true, r: { X: [[0, 30]], S: [[0, 1.5], [5, 4], [22, 4.5]], Y: [[0, 11], [-14, 11.5]], Z: B3, R: B1 } },
+  ];
+  // routes above are drawn in real yards; the game's lateral route units are the 17.2-yd design field, so scale across by 1/LAT
+  for (const c of COMBOS) for (const sl in c.r) { const rt = c.r[sl]; if (rt === B1 || rt === B3) continue; c.r[sl] = rt.map(w => [w[0] * 17.2 / 53.3, w[1], w[2]].filter(v => v !== undefined)); }
+  const keep = PLAYS.filter(p => p.k === 'run' || p.k === 'screen');
+  PLAYS.length = 0; PLAYS.push(...COMBOS, ...keep);
+}
 for (const pl of PLAYS) if (pl.k === 'run' && !pl.run) pl.run = 'zone';   // every run play is a run (the handoff code keys off .run)
 // the lane a run aims for, from the ball (+ = the play's strong side)
 function runGapX(pl, bx, m) { const g = pl.gap !== undefined ? pl.gap : pl.run === 'dive' ? 0.7 : 5.2; return clamp(bx + m * g, 2, FIELD_W - 2); }
@@ -2926,6 +2949,7 @@ function coachPick(exclude, only, quiet) {
   if (left < 14) pool = pool.filter(p => p.k !== 'deep' || p.goal);
   if (!pool.length) pool = PLAYS.filter(p => !ex.includes(p.n) && (!only || only(p)));
   if (!pool.length) pool = PLAYS.filter(p => !only || only(p));
+  if (!pool.length) pool = PLAYS.slice();   // COMBOS: a smaller playbook may have no play of a kind
   let tot = 0; const sc = pool.map(p => { const v = (w[p.k] || 0.01) * (p.f === G.lastForm ? CFG.coachMix.sameFormation : 1); tot += v; return v; });
   // split each kind's weight across its plays so a kind with many plays isn't called more often
   const nk = {}; for (const p of pool) nk[p.k] = (nk[p.k] || 0) + 1;
@@ -15196,7 +15220,37 @@ TB.applyPack = k => {
     }
     CC.set(key, o); return o;
   }
+  // 2026-12-16 COMBOS (?combo=1): Harrison's playbook look: a green circle, white x's for your players, white squares for the
+  // defense, yellow routes with arrowheads, the name in bold underneath. Only the receivers who run the concept are drawn.
+  TB.combo = /[?&]combo=1/.test(location.search);
+  function circleCard(c, i, w, h, sel) {
+    const key = ['cc', c.n, c.m, w, h, sel ? 1 : 0].join('|'); let o = CC.get(key); if (o) return o;
+    o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.fillStyle = '#0c1210'; g.fillRect(0, 0, w, h);
+    const P = playGeom(c), nameH = 11, cx = w / 2, cy = (h - nameH) / 2, r = Math.min(w, h - nameH) / 2 - 2;
+    g.fillStyle = sel ? '#ffd23a' : '#000'; g.beginPath(); g.arc(cx, cy, r + 2, 0, 7); g.fill();
+    g.fillStyle = '#3f7a34'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cy, r - 1, 0, 7); g.clip();
+    const kx = (2 * r) / (FIELD_W * 0.92), k = (2 * r) / 40, X = x => cx + (x - P.bx) * kx, Y = y => cy + r * 0.45 - (y - P.los) * k;
+    const cross = (x, y) => { x = Math.round(X(x)); y = Math.round(Y(y)); g.fillStyle = '#fff'; g.fillRect(x - 1, y - 1, 1, 1); g.fillRect(x + 1, y - 1, 1, 1); g.fillRect(x, y, 1, 1); g.fillRect(x - 1, y + 1, 1, 1); g.fillRect(x + 1, y + 1, 1, 1); };
+    const dot = (dx, dy) => { g.fillStyle = '#fff'; g.fillRect(Math.round(X(P.bx + dx * FIELD_W / 53.3)) - 1, Math.round(Y(P.los + dy)) - 1, 2, 2); };
+    for (const [dx, dy] of [[-3, 1.2], [-1, 1.2], [1, 1.2], [3, 1.2], [-6, 5], [0, 5], [6, 5], [-17, 5], [17, 5], [-6, 13], [6, 13]]) dot(dx, dy);
+    for (const q of P.ol) cross(q.x, q.y); cross(P.qb.x, P.qb.y);
+    for (const sl of Object.keys(P.sp)) cross(P.sp[sl].x, P.sp[sl].y);
+    const Yel = '#ffd23a';
+    for (const rt of P.R) {
+      if (rt.block) continue; const pts = rt.path.map(q => [X(q.x), Y(Math.min(q.y, P.los + 24))]);
+      g.strokeStyle = Yel; g.lineWidth = r > 40 ? 2 : 1; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke();
+      if (pts.length > 1) artArrow(g, pts[pts.length - 2], pts[pts.length - 1], r > 40 ? 4 : 3, Yel);
+    }
+    g.restore();
+    const th = window.__thin; window.__thin = true;
+    try { let s2 = c.n, nm = txt(s2, sel ? '#ffd23a' : '#ffffff', 1, null, false); while (nm.width > w - 2 && s2.length > 3) { s2 = s2.slice(0, -1); nm = txt(s2.trimEnd() + '.', '#ffffff', 1, null, false); } g.drawImage(nm, Math.round(cx - nm.width / 2), h - nameH + 2); }
+    finally { window.__thin = th; }
+    CC.set(key, o); return o;
+  }
   function gridCard(c, i, w, h, sel) {
+    if (TB.combo && !c.run) return circleCard(c, i, w, h, sel);
     if (TB.pbv) return pbCard(c, i, w, h, sel, TB.pbv);
     const key = ['g9', c.n, c.m, w, h, sel ? 1 : 0, i, S.tab].join('|'); let o = CC.get(key); if (o) return o;
     o = document.createElement('canvas'); o.width = w; o.height = h; const g = o.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -15648,7 +15702,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
   };
   const OL = {};
   // the original game's player sprites (Harrison 2026-12-03: "go way back to the original ones"), scaled by a whole number
-  R.zdepth = +(new URLSearchParams(location.search).get('zdepth')) || 0; R.zhero = +(new URLSearchParams(location.search).get('zhero')) || 0; R.zchor = +(new URLSearchParams(location.search).get('zchor')) || 0; R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
+  R.zdepth = +(new URLSearchParams(location.search).get('zdepth')) || 0; R.zhero = +(new URLSearchParams(location.search).get('zhero')) || 0; R.zchor = +(new URLSearchParams(location.search).get('zchor')) || 0; R.zfade = +(new URLSearchParams(location.search).get('zfade')) || 0; R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
   const OSC = new WeakMap();
   const R3_origRaw = function (p) {
     const set = (window.TB_roleSet && TB_roleSet(p)) || p.sprSet || SPR[p.team][p.skin || 0]; let c;
@@ -16432,6 +16486,11 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
     AG.globalAlpha = 0.5;
     for (const { p, q } of list) { const H = R.orig ? 12 : R3_sizeFor(p, q.s), sh = R3_shadow(H); AG.drawImage(sh, RP(q.x - sh.width / 2), RP(q.y - sh.height / 2)); }
     AG.globalAlpha = 1;
+    if (R.zfade && G.phase === 'live' && ball.state === 'held' && ball.holder === G.qb) for (const p of P) {   /* MOCK-FADE: a ring under an open receiver */
+      if (p.team !== 0 || !(p.role === 'WR' || p.role === 'TE' || p.role === 'RB') || p.hidden || p.off) continue; let dd = 99;
+      for (const d of P) if (d.team === 1 && !d.hidden) dd = Math.min(dd, Math.hypot(d.x - p.x, d.y - p.y));
+      if (dd > 3) { R3_ring(p.x, p.y, 1.0, '#43d04f'); R3_ring(p.x, p.y, 1.15, '#43d04f'); }
+    }
     if (R.clar) R3_clarGround(list);
     if (R.pocketRing) R3_pocketRing();   // Harrison 12-04: removed (kept behind ?ring=1)
     // ball shadow under everything standing
@@ -16440,7 +16499,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       const H = p._sz, c = R3_sprite(p, H), lift = RP((p.z || 0) * q.s + (p.hopZ || 0) * q.s);
       if (R.orig) {
         const img = R3_origRaw(p), lie = (p.pose || 0) >= 4;
-        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1); if (R.zhero && p === G.qb) AG.scale(R.zhero, R.zhero);   /* MOCK-HERO: test-only, your QB drawn at a whole-number size up */ if (R.zdepth) { const dk = Math.max(1, Math.min(4, Math.round(2 * q.s * (LK() ? LK().boost : 1) / R.zdepth))); if (dk > 1) AG.scale(dk, dk); }   /* 2026-12-15 MOCK-FLICK: test-only, near players drawn 2-4x (whole numbers, stays crisp) */   // mock-up only: narrower players (?pw=)
+        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1); if (R.zfade && (p.role === 'OL' || p.role === 'DL')) AG.globalAlpha = 0.42;   /* MOCK-FADE: test-only, the line fades so the routes read */ if (R.zhero && p === G.qb) AG.scale(R.zhero, R.zhero);   /* MOCK-HERO: test-only, your QB drawn at a whole-number size up */ if (R.zdepth) { const dk = Math.max(1, Math.min(4, Math.round(2 * q.s * (LK() ? LK().boost : 1) / R.zdepth))); if (dk > 1) AG.scale(dk, dk); }   /* 2026-12-15 MOCK-FLICK: test-only, near players drawn 2-4x (whole numbers, stays crisp) */   // mock-up only: narrower players (?pw=)
         if (window.TBanim) TBanim(AG, p);
         AG.drawImage(CFG.playerOutline ? sprOutlined(img, false) : img, -(img.width >> 1) - (CFG.playerOutline ? 1 : 0), -img.height - (CFG.playerOutline ? 1 : 0));
         if (p.star && !lie && !/mock=[^&]*nostars/.test(location.search)) {   /* MOCK-CLEAN: test-only, hides the star-player stars */ const B0 = B; B = AG; drawStar(0, -img.height - 5); B = B0; }
