@@ -15648,7 +15648,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
   };
   const OL = {};
   // the original game's player sprites (Harrison 2026-12-03: "go way back to the original ones"), scaled by a whole number
-  R.zdepth = +(new URLSearchParams(location.search).get('zdepth')) || 0; R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
+  R.zdepth = +(new URLSearchParams(location.search).get('zdepth')) || 0; R.zhero = +(new URLSearchParams(location.search).get('zhero')) || 0; R.zchor = +(new URLSearchParams(location.search).get('zchor')) || 0; R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
   const OSC = new WeakMap();
   const R3_origRaw = function (p) {
     const set = (window.TB_roleSet && TB_roleSet(p)) || p.sprSet || SPR[p.team][p.skin || 0]; let c;
@@ -15767,7 +15767,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
   const R3_solveTD = function (L, o) {
     // the principal ray hits the focus: back = h / tan(pitch), the focus sits on row `row`, `fit` yards span the width there
     if (BW > BH * 1.1 && !R.padK) o = Object.assign({}, o, R.LAND);
-    const th = o.pitch * Math.PI / 180, fit = o.fit * (R._zoom || 1) * (R.padK || 1), back = o.h / Math.tan(th), D = Math.hypot(o.h, back);
+    const th = (o.pitch + (R._dp || 0)) * Math.PI / 180, fit = o.fit * (R._zoom || 1) * (R.padK || 1), back = o.h / Math.tan(th), D = Math.hypot(o.h, back);
     cam.th = th; cam.h = o.h; cam.f = BW * D / fit; cam.uc = BW / 2; cam.vc = Math.round(L.head + (BH - L.head) * o.row); R.back = back;
   };
   const R3_solve = function (L) {
@@ -15825,6 +15825,14 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       else if (holder) fy = holder.team === 1 ? holder.y - 3 : Math.max(G.los + 1, holder.y + 2);
       else if (G.phase === 'dead' && ball.y) fy = Math.abs(ball.y + 1 - cam.fy) > 12 ? cam.fy : ball.y + 1;   // a ball that died far away (incomplete): hold
       fy = Math.min(fy, 97);   // the end zone and the posts stay in frame, never a screen of stands
+      if (R.zchor) {   /* MOCK-CHOR: test-only camera that directs the play: tight and low behind you before the snap, opens up as the routes run, rides the ball */
+        let dp = 0;
+        if (G.phase === 'presnap') { zoom = 0.82; dp = -5; fy = G.los + 1; }
+        else if (ball.state === 'held' && ball.holder === G.qb) { const k = Math.min(1, (G.pt || 0) / 0.8), e = k * k * (3 - 2 * k); zoom = 0.82 + 0.18 * e; dp = -5 + 9 * e; fy = Math.min(G.los + 1, G.qb.y + 4); }
+        else if (ball.state === 'air') { zoom = 1.0; dp = 6; }
+        else { zoom = 0.92; dp = 0; }
+        R._dp = (R._dp || 0) + (dp - (R._dp || 0)) * (1 - Math.exp(-dt * 3.2));
+      }
     }
     R._zoomT = zoom; R._zoom = (R._zoom || 1) + (zoom - (R._zoom || 1)) * (1 - Math.exp(-dt * 3));
     if (cam.fy === null || G.phase === 'presnap' && Math.abs(cam.fy - fy) > 30) { cam.fy = fy; cam.fx = fx; cam.vy = 0; cam.vx = 0; }
@@ -16432,7 +16440,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       const H = p._sz, c = R3_sprite(p, H), lift = RP((p.z || 0) * q.s + (p.hopZ || 0) * q.s);
       if (R.orig) {
         const img = R3_origRaw(p), lie = (p.pose || 0) >= 4;
-        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1); if (R.zdepth) { const dk = Math.max(1, Math.min(4, Math.round(2 * q.s * (LK() ? LK().boost : 1) / R.zdepth))); if (dk > 1) AG.scale(dk, dk); }   /* 2026-12-15 MOCK-FLICK: test-only, near players drawn 2-4x (whole numbers, stays crisp) */   // mock-up only: narrower players (?pw=)
+        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1); if (R.zhero && p === G.qb) AG.scale(R.zhero, R.zhero);   /* MOCK-HERO: test-only, your QB drawn at a whole-number size up */ if (R.zdepth) { const dk = Math.max(1, Math.min(4, Math.round(2 * q.s * (LK() ? LK().boost : 1) / R.zdepth))); if (dk > 1) AG.scale(dk, dk); }   /* 2026-12-15 MOCK-FLICK: test-only, near players drawn 2-4x (whole numbers, stays crisp) */   // mock-up only: narrower players (?pw=)
         if (window.TBanim) TBanim(AG, p);
         AG.drawImage(CFG.playerOutline ? sprOutlined(img, false) : img, -(img.width >> 1) - (CFG.playerOutline ? 1 : 0), -img.height - (CFG.playerOutline ? 1 : 0));
         if (p.star && !lie && !/mock=[^&]*nostars/.test(location.search)) {   /* MOCK-CLEAN: test-only, hides the star-player stars */ const B0 = B; B = AG; drawStar(0, -img.height - 5); B = B0; }
