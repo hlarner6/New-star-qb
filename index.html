@@ -1054,7 +1054,7 @@ function layout() {
   cv.style.width = devW / DPR + 'px'; cv.style.height = devH / DPR + 'px';
   cv.style.top = SIDE ? '50%' : window.TB_R3D && CSSH < window.innerHeight - 1 ? Math.round((window.innerHeight - CSSH) / 2) + 'px' : ''; cv.style.transform = SIDE ? 'translate(-50%,-50%) rotate(90deg)' : '';
   if (window.TB_R3D && !SIDE) { cv.style.left = Math.round((window.innerWidth * DPR - devW) / 2) / DPR + 'px'; cv.style.transform = 'none'; }   // whole device pixels, centred
-  S = (window.TB_PADS && TB_PADS(devW, devH)) || (window.TB_R3D ? Math.max(1, Math.round(devW / 197) - (devW / Math.round(devW / 197) < 186 ? 1 : 0)) : Math.max(1, Math.floor(devW / (CSSW / CSSH < 0.6 ? (window.TB_HUD || 232) : 262))));   // phones: a bigger HUD (text, buttons, panels)   // HUD layer: crisp integer pixels
+  S = (window.TB_PADS && TB_PADS(devW, devH)) || (window.TB_R3D ? (function (AW) { return Math.max(1, Math.round(devW / AW) - (devW / Math.round(devW / AW) < AW - 11 ? 1 : 0)); })(+(new URLSearchParams(location.search).get('artw')) || 197) : Math.max(1, Math.floor(devW / (CSSW / CSSH < 0.6 ? (window.TB_HUD || 232) : 262))));   // phones: a bigger HUD (text, buttons, panels)   // HUD layer: crisp integer pixels
   BW = Math.ceil((SIDE ? window.innerWidth * DPR : devW) / S); BH = Math.ceil((SIDE ? window.innerHeight * DPR : devH) / S);
   hud.width = BW; hud.height = BH;
   if (SIDE) { hud.style.cssText = 'position:absolute;left:0;top:0;width:100vw;height:100vh;pointer-events:none;image-rendering:pixelated;image-rendering:crisp-edges;z-index:1'; if (!hud.parentNode) cv.parentNode.insertBefore(hud, cv.nextSibling); }
@@ -6038,7 +6038,7 @@ function drawHints() {
     else if (G.kick) { s = G.kick.auto !== undefined ? (G.mode === 'punt' ? 'THE PUNTER' : 'THE KICKER') + ' LINES IT UP' : G.kick.stage === 0 ? 'TAP TO SET POWER' : 'TAP TO SET AIM'; y = BH - SB - 22; }
     else { const h = G.drill ? DRILLS[G.drill.k].hint : G.play && G.play.run ? 'TAP FIELD TO SNAP' : (SIDE ? 'DRAG RIGHT TO SNAP AND THROW' : 'DRAG UP TO SNAP AND THROW'); s = G.hints.snap || ((G.t * 1.5) | 0) % 2 ? h : null; }
   } else if (G.phase === 'live') {
-    if (G.sub === 'pocket' && G.hints.aim && !G.aim) s = (SIDE ? 'DRAG RIGHT' : 'DRAG UP') + ' TOWARD A RECEIVER - TAP RB TO HAND OFF';
+    if (G.sub === 'pocket' && G.hints.aim && !G.aim && !/mock=[^&]*nohint/.test(location.search)) s = (SIDE ? 'DRAG RIGHT' : 'DRAG UP') + ' TOWARD A RECEIVER - TAP RB TO HAND OFF';
     else if (G.sub === 'pocket' && G.aim && G.hints.aim && G.aim.show) s = 'RELEASE TO THROW - 2ND FINGER: BULLET';
     else if (G.sub === 'run' && G.hints.run && G.ctrl && G.ctrl.isRunner && !cpuCarrier(G.ctrl)) s = 'SWIPE < > TO JUKE - UP TO DIVE - DOWN TO STOP';
     y = BH - SB - 22;
@@ -15648,7 +15648,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
   };
   const OL = {};
   // the original game's player sprites (Harrison 2026-12-03: "go way back to the original ones"), scaled by a whole number
-  R.orig = true; R.origScale = 1;
+  R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
   const OSC = new WeakMap();
   const R3_origRaw = function (p) {
     const set = (window.TB_roleSet && TB_roleSet(p)) || p.sprSet || SPR[p.team][p.skin || 0]; let c;
@@ -16435,7 +16435,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
         AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1);   // mock-up only: narrower players (?pw=)
         if (window.TBanim) TBanim(AG, p);
         AG.drawImage(CFG.playerOutline ? sprOutlined(img, false) : img, -(img.width >> 1) - (CFG.playerOutline ? 1 : 0), -img.height - (CFG.playerOutline ? 1 : 0));
-        if (p.star && !lie) { const B0 = B; B = AG; drawStar(0, -img.height - 5); B = B0; }
+        if (p.star && !lie && !/mock=[^&]*nostars/.test(location.search)) {   /* MOCK-CLEAN: test-only, hides the star-player stars */ const B0 = B; B = AG; drawStar(0, -img.height - 5); B = B0; }
         if (ball.vis && ball.state === 'held' && ball.holder === p && G.phase !== 'presnap') {
           const ct = p.catchT !== undefined && p.catchT < CFG.catchSecureS ? p.catchT / CFG.catchSecureS : 1, k2 = clamp((ct - 0.4) / 0.6, 0, 1), e = k2 * k2 * (3 - 2 * k2);
           let bx = RP(lerp(-3, 1, e)), by = RP(lerp(-img.height + 1, -img.height + 7, e));
@@ -16631,6 +16631,11 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       const flush = (a, b, o) => { if (o !== null && b > a && (ox || o)) { const hh = Math.min(BH, b) - a; g.drawImage(SRC, 0, a, BW, hh, ox, a * S + o, BW * S, hh * S); } };
       for (let v = 0; v < BH; v += 3) { const o = oyAt(v); if (o !== ro) { flush(rs, v, ro); rs = v; ro = o; } }
       flush(rs, BH, ro); }
+    }
+    if (/mock=[^&]*spot/.test(location.search) && G.qb && G.phase !== 'select') {   // 2026-12-15 MOCK-SPOT (test-only): the field dims away from the QB
+      const q = R3_proj(G.qb.x, G.qb.y + 6, 0);
+      if (q) { const X = q.x * S + ox, Y = q.y * S, Rr = cv.width * 0.62, gr = g.createRadialGradient(X, Y, Rr * 0.25, X, Y, Rr);
+        gr.addColorStop(0, 'rgba(4,6,14,0)'); gr.addColorStop(1, 'rgba(4,6,14,0.62)'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height); g.restore(); }
     }
     g.setTransform(S, 0, 0, S, ox, oy); AG = g; RP = v => Math.round(v * S) / S;
     try { if (R.rsolid && G.phase === 'presnap') R3_routeDraw(); R3_players(); } finally { AG = AG1; RP = Math.round; g.setTransform(1, 0, 0, 1, 0, 0); }
@@ -20305,7 +20310,7 @@ window.CX_STORIES = {"hs": [{"id": "cx_zerostar_h", "title": "ZERO STARS", "text
   if (/fps=1/.test(location.search)) { const m = document.createElement('div'); m.style.cssText = 'position:fixed;left:4px;top:calc(env(safe-area-inset-top,0px) + 2px);z-index:99999;font:12px monospace;color:#0f0;background:rgba(0,0,0,.7);padding:2px 5px;pointer-events:none';
     document.body.appendChild(m); let n = 0, t0 = performance.now(), worst = 0, last = t0;
     const tick = () => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; n++; if (t - t0 >= 1000) { const sm = (window.TB && TB.R3D && TB.R3D.stats && TB.R3D.stats.ms) || [], lastN = sm.slice(-n), dAvg = lastN.length ? lastN.reduce((a, b) => a + b, 0) / lastN.length : 0, dMax = lastN.length ? Math.max(...lastN) : 0;
-      m.textContent = Math.round(n * 1000 / (t - t0)) + ' fps · worst ' + Math.round(worst) + ' ms · draw ' + dAvg.toFixed(1) + '/' + Math.round(dMax) + ' ms · ' + ((TB.R3D && TB.R3D.GLC && TB.R3D.GLC.ok && !TB.R3D.GLfail) ? 'GL' : '2D') + (window.TB_LOWRES ? ' LIGHT' : '') + ' · ' + innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1) + ' · build 15 Dec m2'; n = 0; t0 = t; worst = 0; } requestAnimationFrame(tick); };
+      m.textContent = Math.round(n * 1000 / (t - t0)) + ' fps · worst ' + Math.round(worst) + ' ms · draw ' + dAvg.toFixed(1) + '/' + Math.round(dMax) + ' ms · ' + ((TB.R3D && TB.R3D.GLC && TB.R3D.GLC.ok && !TB.R3D.GLfail) ? 'GL' : '2D') + (window.TB_LOWRES ? ' LIGHT' : '') + ' · ' + innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1) + ' · build 15 Dec v1'; n = 0; t0 = t; worst = 0; } requestAnimationFrame(tick); };
     requestAnimationFrame(tick); }
   if (window.TB_LOWRES) { try { layout(); } catch (e) {} }
 })();
