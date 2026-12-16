@@ -15648,7 +15648,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
   };
   const OL = {};
   // the original game's player sprites (Harrison 2026-12-03: "go way back to the original ones"), scaled by a whole number
-  R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
+  R.zdepth = +(new URLSearchParams(location.search).get('zdepth')) || 0; R.orig = true; R.origScale = +(new URLSearchParams(location.search).get('oscale')) || 1;   // 2026-12-15 MOCK-BIG: ?oscale=2 is test-only (double-size sprites)
   const OSC = new WeakMap();
   const R3_origRaw = function (p) {
     const set = (window.TB_roleSet && TB_roleSet(p)) || p.sprSet || SPR[p.team][p.skin || 0]; let c;
@@ -15820,7 +15820,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       // then it rides the ball out and follows the runner; only up and down the field, never sideways
       fx = CX;
       if (LK().pan) { const fxb = ball.state === 'air' ? ball.x : holder ? holder.x : G.ballX || CX, half = LK().fit / 2; fx = clamp(CX + (fxb - CX) * LK().pan, half - 1.5, FIELD_W - half + 1.5); }
-      if (G.phase === 'presnap' || (ball.state === 'held' && ball.holder === G.qb)) fy = G.los + 2;
+      if (G.phase === 'presnap' || (ball.state === 'held' && ball.holder === G.qb)) fy = LK().ahead ? (G.phase === 'presnap' ? G.los - 1 : G.qb.y) + LK().ahead : G.los + 2;   /* MOCK-FLICK: with ?zahead the camera rides behind the QB */
       else if (ball.state === 'air') fy = Math.max(G.los + 1, ball.y + 1.5);   // the ball and the runner sit mid-screen
       else if (holder) fy = holder.team === 1 ? holder.y - 3 : Math.max(G.los + 1, holder.y + 2);
       else if (G.phase === 'dead' && ball.y) fy = Math.abs(ball.y + 1 - cam.fy) > 12 ? cam.fy : ball.y + 1;   // a ball that died far away (incomplete): hold
@@ -16432,7 +16432,7 @@ TB.SPRD3A = {"N":{"b_stand":[11,14],"f_stand":[11,14],"b_stand_1":[11,15],"f_sta
       const H = p._sz, c = R3_sprite(p, H), lift = RP((p.z || 0) * q.s + (p.hopZ || 0) * q.s);
       if (R.orig) {
         const img = R3_origRaw(p), lie = (p.pose || 0) >= 4;
-        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1);   // mock-up only: narrower players (?pw=)
+        AG.save(); AG.translate(RP(q.x), RP(q.y) + (lie ? 2 : 0) - lift); if (R.pw && R.pw !== 1) AG.scale(R.pw, 1); if (R.zdepth) { const dk = Math.max(1, Math.min(4, Math.round(2 * q.s * (LK() ? LK().boost : 1) / R.zdepth))); if (dk > 1) AG.scale(dk, dk); }   /* 2026-12-15 MOCK-FLICK: test-only, near players drawn 2-4x (whole numbers, stays crisp) */   // mock-up only: narrower players (?pw=)
         if (window.TBanim) TBanim(AG, p);
         AG.drawImage(CFG.playerOutline ? sprOutlined(img, false) : img, -(img.width >> 1) - (CFG.playerOutline ? 1 : 0), -img.height - (CFG.playerOutline ? 1 : 0));
         if (p.star && !lie && !/mock=[^&]*nostars/.test(location.search)) {   /* MOCK-CLEAN: test-only, hides the star-player stars */ const B0 = B; B = AG; drawStar(0, -img.height - 5); B = B0; }
